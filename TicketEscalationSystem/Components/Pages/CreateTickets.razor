@@ -1,0 +1,185 @@
+﻿@rendermode InteractiveServer
+@page "/CreateTickets"
+@using ApiDtos.Ticket
+@using Microsoft.AspNetCore.Authorization
+@using ServicesLayer.Interfaces
+@inject ITicketService TicketService
+@inject NavigationManager Navigation
+@attribute [Authorize(Roles = "Support,Operations,Admin")]
+
+<div class="ticket-container animate-fadein">
+    <h3 class="text-center mb-4">🎫 Create New Ticket</h3>
+
+    <EditForm Model="@ticket" OnValidSubmit="HandleSubmit" FormName="CreateTicket">
+        <DataAnnotationsValidator />
+        <ValidationSummary />
+
+        <div class="mb-3">
+            <label class="form-label fw-bold">Title:</label>
+            <InputText @bind-Value="ticket.Title" class="form-control shadow-sm" placeholder="Enter ticket title" />
+        </div>
+
+        <div class="mb-3">
+            <label class="form-label fw-bold">Description:</label>
+            <InputTextArea @bind-Value="ticket.Description" class="form-control shadow-sm" rows="4" placeholder="Describe the issue..." />
+        </div>
+
+        <button type="submit" class="btn btn-gradient w-100 mt-3">🚀 Create Ticket</button>
+    </EditForm>
+</div>
+
+@if (!string.IsNullOrWhiteSpace(toastMessage))
+{
+    <div class="custom-toast @toastType animate-slidein" @onclick="CloseToast">
+        <span class="toast-icon">@toastIcon</span>
+        <span class="toast-text">@toastMessage</span>
+        <button class="toast-close" @onclick="CloseToast">×</button>
+    </div>
+}
+
+<style>
+    /* Container styling */
+    .ticket-container {
+        max-width: 500px;
+        margin: 50px auto;
+        background: #fff;
+        padding: 25px;
+        border-radius: 15px;
+        box-shadow: 0 4px 20px rgba(0,0,0,0.1);
+    }
+
+    /* Gradient button */
+    .btn-gradient {
+        background: linear-gradient(135deg, #4CAF50, #2E8B57);
+        color: white;
+        border: none;
+        font-weight: bold;
+        padding: 10px;
+        transition: all 0.3s ease;
+        border-radius: 8px;
+    }
+
+        .btn-gradient:hover {
+            background: linear-gradient(135deg, #45a049, #256d4b);
+            transform: translateY(-2px);
+            box-shadow: 0 4px 15px rgba(0,0,0,0.2);
+        }
+
+    /* Toast styles */
+    .custom-toast {
+        position: fixed;
+        top: 20px;
+        right: 20px;
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 12px 16px;
+        border-radius: 8px;
+        color: white;
+        font-weight: 500;
+        box-shadow: 0 4px 20px rgba(0,0,0,0.2);
+        z-index: 9999;
+        min-width: 250px;
+    }
+
+        .custom-toast.success {
+            background: linear-gradient(135deg, #4CAF50, #2E8B57);
+        }
+
+        .custom-toast.error {
+            background: linear-gradient(135deg, #d9534f, #b52b27);
+        }
+
+    .toast-icon {
+        font-size: 1.3rem;
+    }
+
+    .toast-close {
+        background: transparent;
+        border: none;
+        color: white;
+        font-size: 1.2rem;
+        cursor: pointer;
+        margin-left: auto;
+    }
+
+    .toast-text {
+        flex: 1;
+    }
+
+    .animate-fadein {
+        animation: fadein 0.7s ease-in-out;
+    }
+
+    .animate-slidein {
+        animation: slidein 0.4s ease-out;
+    }
+
+    @@keyframes fadein {
+        from {
+            opacity: 0;
+            transform: translateY(10px);
+        }
+
+        to {
+            opacity: 1;
+            transform: translateY(0);
+        }
+    }
+
+    @@keyframes slidein {
+        from {
+            opacity: 0;
+            transform: translateX(120%);
+        }
+
+        to {
+            opacity: 1;
+            transform: translateX(0);
+        }
+    }
+</style>
+
+@code {
+    private TicketAddDto ticket = new TicketAddDto();
+    private string? toastMessage;
+    private string toastType = "success"; 
+    private string toastIcon = "✅";
+
+    private async Task HandleSubmit()
+    {
+        toastMessage = null;
+
+        var result = await TicketService.AddTicketAsync(ticket);
+
+        if (result.IsSucceeded)
+        {
+            ShowToast("Ticket created successfully!", "success", "✅");
+            await Task.Delay(1500);
+            Navigation.NavigateTo("/DisplayTickets");
+        }
+        else
+        {
+            ShowToast("Failed to create ticket: " + result.ErrorMessage, "error", "❌");
+        }
+    }
+
+    private void ShowToast(string message, string type, string icon)
+    {
+        toastMessage = message;
+        toastType = type;
+        toastIcon = icon;
+
+        _ = Task.Run(async () =>
+        {
+            await Task.Delay(3000);
+            toastMessage = null;
+            await InvokeAsync(StateHasChanged);
+        });
+    }
+
+    private void CloseToast()
+    {
+        toastMessage = null;
+    }
+}

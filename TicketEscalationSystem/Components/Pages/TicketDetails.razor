@@ -1,0 +1,240 @@
+﻿@rendermode InteractiveServer
+@page "/tickets/{id:int}"
+@using ApiDtos.Ticket
+@using DataModels.Enums
+@using Microsoft.AspNetCore.Authorization
+@using ServicesLayer.Interfaces
+@inject ITicketService TicketService
+@attribute [Authorize(Roles = "Support,Operations,Admin")]
+<h3 class="ticket-details-title">🎫 Ticket Details</h3>
+
+@if (ticket == null)
+{
+    <div class="text-center py-5">
+        <div class="spinner-border text-success" role="status"></div>
+        <p class="mt-3 text-muted">Loading ticket details...</p>
+    </div>
+}
+else
+{
+    <div class="ticket-card">
+        <div class="card-body">
+            <h5 class="card-title text-success fw-bold mb-3">
+                <i class="bi bi-chat-left-text-fill me-2"></i> @ticket.Title
+            </h5>
+            <p class="card-text mb-4">
+                <i class="bi bi-card-text me-2 text-muted"></i> @ticket.Description
+            </p>
+            <p>
+                <i class="bi bi-diagram-3-fill me-2 text-secondary"></i>
+                <strong>AssignedDepartment:</strong> @ticket.AssignedDepartment
+            </p>
+            <p class="mb-2">
+                <i class="bi bi-info-circle-fill me-2 text-secondary"></i>
+                <strong>Status:</strong>
+                <span class="@GetStatusBadgeClass(ticket.Status.ToString())">@ticket.Status</span>
+            </p>
+            <p>
+                <i class="bi bi-calendar-plus me-2 text-secondary"></i>
+                <strong>Created:</strong> @ticket.CreatedTime.ToString("MMM dd, yyyy HH:mm")
+            </p>
+            <p>
+                <i class="bi bi-calendar-check me-2 text-secondary"></i>
+                <strong>Updated:</strong> @ticket.LastUpdatedTime.ToString("MMM dd, yyyy HH:mm")
+            </p>
+
+            @if (!ticket.IsResponded)
+            {
+                <div class="mt-4">
+                    <label for="responseNote" class="form-label fw-semibold">Respond to Ticket</label>
+                    <textarea id="responseNote" @bind="responseNote" class="form-control mb-3" rows="4" placeholder="Write your response..."></textarea>
+                    <button class="btn btn-success me-2" @onclick="SubmitResponse">
+                        <i class="bi bi-send-fill me-1"></i> Submit Response
+                    </button>
+                </div>
+
+                <div class="mt-4">
+                    <label class="form-label fw-semibold">Assign to Department</label>
+                    <select class="form-select mb-3" @bind="selectedDepartment">
+                        @foreach (var dept in Enum.GetValues<DepartmentLevel>())
+                        {
+                            <option value="@dept">@dept</option>
+                        }
+                    </select>
+                    <button class="btn btn-primary" @onclick="AssignDepartment">
+                        <i class="bi bi-person-check me-1"></i> Assign
+                    </button>
+                </div>
+            }
+            else
+            {
+                <div class="alert alert-info mt-4">
+                    <i class="bi bi-info-circle-fill me-2"></i> This ticket has already been responded to.
+                    <br />
+                    <strong>Your Response:</strong> <br />
+                    <span class="text-dark">@ticket.ResponseNotes</span>
+                </div>
+            }
+        </div>
+    </div>
+}
+
+<div class="position-fixed bottom-0 end-0 p-3" style="z-index: 9999">
+    <div class="@toastClass" role="alert" aria-live="assertive" aria-atomic="true">
+        @toastMessage
+    </div>
+</div>
+
+<style>
+    .ticket-details-title {
+        text-align: center;
+        margin-top: 40px;
+        margin-bottom: 30px;
+        font-weight: bold;
+        color: #1f6f4a;
+    }
+
+    .ticket-card {
+        max-width: 700px;
+        margin: 0 auto;
+        background: #ffffff;
+        border-radius: 15px;
+        box-shadow: 0 8px 30px rgba(0, 0, 0, 0.07);
+        padding: 30px;
+        transition: all 0.3s ease-in-out;
+    }
+
+        .ticket-card:hover {
+            transform: scale(1.01);
+            box-shadow: 0 12px 40px rgba(0, 0, 0, 0.1);
+        }
+
+    .badge {
+        font-size: 0.85rem;
+        padding: 6px 10px;
+        border-radius: 8px;
+    }
+
+    .badge-pending {
+        background-color: #ffc107;
+        color: #212529;
+    }
+
+    .badge-escalated {
+        background-color: #dc3545;
+        color: #fff;
+    }
+
+    .badge-closed {
+        background-color: #28a745;
+        color: #fff;
+    }
+
+    .badge-default {
+        background-color: #6c757d;
+        color: #fff;
+    }
+
+    .toast {
+        display: flex;
+        padding: 12px 16px;
+        border-radius: 8px;
+        font-weight: 500;
+        box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+        transition: opacity 0.3s ease-in-out;
+    }
+</style>
+
+@code {
+    [Parameter]
+    public int id { get; set; }
+
+    private TicketDto? ticket;
+    private string responseNote = "";
+    private DepartmentLevel selectedDepartment;
+
+    private string toastMessage = "";
+    private string toastClass = "toast align-items-center text-white bg-success border-0 hide";
+
+    protected override async Task OnInitializedAsync()
+    {
+        var result = await TicketService.GetTicketByIdAsync(id);
+        if (result.IsSucceeded)
+        {
+            ticket = result.Data;
+            selectedDepartment = ticket!.AssignedDepartment;
+        }
+        else
+        {
+            ShowToast("❌ Error loading ticket details.", false);
+        }
+    }
+
+    private async Task SubmitResponse()
+    {
+        if (ticket is null || string.IsNullOrWhiteSpace(responseNote))
+        {
+            ShowToast("❌ Response cannot be empty.", false);
+            return;
+        }
+
+        ticket.ResponseNotes = responseNote;
+        ticket.IsResponded = true;
+        ticket.LastUpdatedTime = DateTime.Now;
+        ticket.Status = TicketStatus.Closed;
+
+        var result = await TicketService.UpdateTicket(new List<TicketDto> { ticket });
+
+        if (result.IsSucceeded)
+        {
+            ticket = result.Data!.FirstOrDefault();
+            ShowToast("✅ Response submitted successfully!", true);
+        }
+        else
+        {
+            ShowToast("❌ Failed to submit response.", false);
+        }
+
+        StateHasChanged();
+    }
+
+    private async Task AssignDepartment()
+    {
+        if (ticket is null || ticket.AssignedDepartment == selectedDepartment)
+        {
+            ShowToast("⚠️ Department already assigned.", false);
+            return;
+        }
+
+        ticket.AssignedDepartment = selectedDepartment;
+        ticket.LastUpdatedTime = DateTime.Now;
+
+        var result = await TicketService.UpdateTicket(new List<TicketDto> { ticket });
+
+        if (result.IsSucceeded)
+        {
+            ticket = result.Data!.FirstOrDefault();
+            ShowToast("✅ Department assigned successfully!", true);
+        }
+        else
+        {
+            ShowToast("❌ Failed to assign department.", false);
+        }
+
+        StateHasChanged();
+    }
+
+    private void ShowToast(string message, bool isSuccess)
+    {
+        toastMessage = message;
+        toastClass = $"toast align-items-center text-white {(isSuccess ? "bg-success" : "bg-danger")} border-0 show";
+    }
+
+    private string GetStatusBadgeClass(string status) => status switch
+    {
+        "Pending" => "badge badge-pending",
+        "Escalated" => "badge badge-escalated",
+        "Closed" => "badge badge-closed",
+        _ => "badge badge-default"
+    };
+}
